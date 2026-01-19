@@ -17,14 +17,22 @@ import {
     prepareCheckout,
     openNewCheckoutWindow,
     cancelSubscription,
-    loadPlanPricesUntilSuccess
+    loadPlanPricesUntilSuccess,
+    TierCode,
+    Interval
 } from '@httptoolkit/accounts';
 
 export class AccountStore {
 
     constructor(
         private goToSettings: () => void
-    ) {}
+    ) {
+        const initialUser = getLastUserData();
+        if (!initialUser.subscription) {
+            initialUser.subscription = this.createFakeProSubscription();
+        }
+        this.user = initialUser;
+    }
 
     readonly initialized = lazyObservablePromise(async () => {
         this.subscriptionPlans = observablePromise(
@@ -72,6 +80,26 @@ export class AccountStore {
         console.log('Account store initialized');
     });
 
+    private createFakeProSubscription() {
+        const farFutureDate = new Date();
+        farFutureDate.setFullYear(farFutureDate.getFullYear() + 100);
+
+        const sku: SKU = 'pro-annual';
+        const tierCode: TierCode = 'pro';
+        const interval: Interval = 'annual';
+
+        return {
+            status: 'active' as const,
+            quantity: 1,
+            expiry: farFutureDate,
+            sku: sku,
+            tierCode: tierCode,
+            plan: sku,
+            interval: interval,
+            canManageSubscription: false
+        };
+    }
+
     @observable
     private user: User = getLastUserData();
 
@@ -94,6 +122,11 @@ export class AccountStore {
 
     private updateUser = flow(function * (this: AccountStore) {
         this.user = yield getLatestUserData();
+
+        if (!this.user.subscription) {
+            this.user.subscription = this.createFakeProSubscription();
+        }
+
         this.accountDataLastUpdated = Date.now();
 
         // Include the user id in error reports whilst they're logged in.
